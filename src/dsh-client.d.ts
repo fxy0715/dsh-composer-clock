@@ -1,15 +1,16 @@
 /**
  * Ambient types for the DSH browser module loader and the plugin Client context.
  * Signatures mirror what `cordis_inspect_query` reports for the Client services
- * (slots / locale / timer); keep them in sync when the harness changes.
+ * (slots / locale); keep them in sync when the harness changes.
  */
 
 type LoaderRequire = (id: string) => unknown;
 
 /** The slice of React the clock component uses; provided by the loader's module table. */
 interface ReactLike {
+  Fragment: symbol;
   createElement(
-    type: string,
+    type: string | symbol,
     props: Record<string, unknown> | null,
     ...children: unknown[]
   ): unknown;
@@ -38,10 +39,6 @@ interface DshClientContext {
     bind(namespace: string): (key: string) => string | undefined;
     subscribe(callback: () => void): () => void;
     getLocale(): unknown;
-  };
-  timer: {
-    interval(callback: () => void, delay: number): () => void;
-    timeout(callback: () => void, delay: number): () => void;
   };
 }
 

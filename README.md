@@ -36,7 +36,7 @@
 
 - 已安装可运行 Web/Client 界面的 DeepSeek Harness。
 - 安装与源码构建需要 Git、Node.js 和 pnpm；Node.js 版本遵循所用 Harness 的要求。
-- Harness 需提供 `slots`、`locale`、`timer` 服务及 `conversation.composer.dock` 插槽。
+- Harness 需提供 `slots`、`locale` 服务及 `conversation.composer.dock` 插槽。
 
 本插件自身不需要 API Key，也不发起模型或网络请求。Harness 的模型配置与插件功能独立。
 
@@ -78,7 +78,7 @@ dsh plugin --profile web remove @local/composer-clock
 2. 将鼠标悬停在时钟上，查看完整日期时间和时区。
 3. 切换 Harness 界面语言或系统主题，日期和样式随之更新。
 
-当前没有用户配置项，`cordis.patch.yml` 使用空配置 `config: {}`。时间与时区取自系统，暂不提供自定义时区、格式或刷新频率。
+点击时间可选择「仅时间」「时间与日期」「本地与 UTC」，并单独开关秒数。窄窗口自动隐藏日期。设置保存在当前浏览器的 `localStorage`。点击「复制当前时间」可复制 `YYYY-MM-DD HH:mm:ss` 格式的本地时间。复制结果显示 2 秒后自动恢复。
 
 ## 本地开发
 

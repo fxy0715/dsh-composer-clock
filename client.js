@@ -8,7 +8,7 @@
  * identifier here would collide with another plugin's (this bug already happened
  * between the `NS`/`DICTS`/`pad2` of two local plugins).
  *
- * Styles use only `--dsw-alias-*` theme tokens so light/dark themes both work.
+ * The dock follows the host theme. Settings use an opaque surface over wallpaper.
  */
 window.__ModuleLoader__.load({
     id: '@local/dsh-composer-clock',
@@ -18,11 +18,15 @@ window.__ModuleLoader__.load({
         const DICTS = {
             en: {
                 title: 'Local time',
-                timezone: 'Timezone',
+                settings: 'Clock display', layout: 'Display', seconds: 'Show seconds', time: 'Time only', full: 'Time and date',
+                dual: 'Local and UTC', copy: 'Copy local time', copied: 'Copied', failed: 'Copy failed', close: 'Close',
+                transient: 'Settings apply until this page closes.',
             },
             zh: {
                 title: '本地时间',
-                timezone: '时区',
+                settings: '时钟设置', layout: '显示内容', seconds: '显示秒数', time: '仅时间', full: '时间与日期',
+                dual: '本地与 UTC', copy: '复制当前时间', copied: '已复制', failed: '复制失败', close: '关闭',
+                transient: '无法保存设置，仅本次有效。',
             },
         };
         function pad2(value) {
@@ -103,12 +107,22 @@ window.__ModuleLoader__.load({
         }
         const STRIP_STYLE_ID = 'dsh-composer-clock-style';
         const STRIP_CSS = [
-            '[data-composer-dock]:has(.dsh-composer-clock-strip){flex-wrap:wrap;gap:2px 8px;}',
-            '.dsh-composer-clock-strip{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;max-width:100%;min-height:24px;box-sizing:border-box;padding:2px 6px;margin:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:1.4;text-align:left;}',
-            '.dsh-composer-clock-dot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary);flex:none;}',
-            '.dsh-composer-clock-time{flex:none;white-space:nowrap;color:var(--dsw-alias-label-primary);font-weight:600;font-variant-numeric:tabular-nums;}',
-            '.dsh-composer-clock-date{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
-            '.dsh-composer-clock-zone{display:none;}',
+            '[data-composer-dock]:has(.dsh-composer-clock-strip){flex-wrap:wrap;gap:2px 6px;}',
+            '.dsh-composer-clock-strip{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 1 auto;min-width:0;max-width:100%;min-height:26px;box-sizing:border-box;padding:3px 7px;margin:0;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary,#64748b);font:inherit;font-size:12px;font-weight:500;line-height:1.4;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;}',
+            '.dsh-composer-clock-strip:hover{background:var(--dsw-alias-bg-layer-2,#8882);color:var(--dsw-alias-label-primary,#222);}',
+            '.dsh-composer-clock-strip:focus-visible{outline:2px solid #5489df;outline-offset:1px;}',
+            '.dsh-composer-clock-strip svg{flex:none;}',
+            '.dsh-composer-clock-time{color:var(--dsw-alias-label-primary);font-weight:600;}',
+            '.dsh-composer-clock-date{overflow:hidden;text-overflow:ellipsis;}',
+            '@media(max-width:880px){.dsh-composer-clock-date{display:none;}}',
+            'dialog.dsh-clock-options{--clock-face:#fff;--clock-ink:#192230;--clock-fill:#eef2f7;--clock-line:#cbd5e1;color-scheme:light;background:var(--clock-face);color:var(--clock-ink);border:1px solid var(--clock-line);box-shadow:0 16px 60px #0004;border-radius:16px;padding:18px;width:min(336px,92vw);box-sizing:border-box;margin:auto;font:14px/1.5 system-ui;}',
+            'body[data-ds-dark-theme] dialog.dsh-clock-options{color-scheme:dark;--clock-face:#202329;--clock-ink:#f3f5fa;--clock-fill:#303641;--clock-line:#4d5664;}',
+            '.dsh-clock-options::backdrop{background:#0c13205c;}',
+            '.dsh-clock-options header,.dsh-clock-options label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;}',
+            '.dsh-clock-options button,.dsh-clock-options select{font:inherit;cursor:pointer;padding:6px 10px;border:1px solid var(--clock-line);color:inherit;background:var(--clock-fill);border-radius:8px;}',
+            '.dsh-clock-options input{width:17px;height:17px;accent-color:#245ecc;}',
+            '.dsh-clock-options .clock-copy{width:100%;background:#245ecc;color:white;border-color:#245ecc;}',
+            '.dsh-clock-options p{margin:0 0 14px;font-size:12px;font-variant-numeric:tabular-nums;}',
         ].join('\n');
         function registerStripStyles() {
             try {
@@ -136,7 +150,7 @@ window.__ModuleLoader__.load({
             catch {
                 // Fall through to the bundled dictionaries.
             }
-            const dict = DICTS[tag] || DICTS.en;
+            const dict = tag.startsWith('zh') ? DICTS.zh : DICTS.en;
             return dict[key];
         }
         function subscribeLocale(ctx, callback) {
@@ -147,30 +161,81 @@ window.__ModuleLoader__.load({
                 return () => { };
             }
         }
+        const storageKey = 'dsh-composer-clock.preferences.v1';
+        const layouts = ['time', 'full', 'dual'];
+        function readOptions() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+                return { layout: layouts.includes(saved.layout) ? String(saved.layout) : 'full', seconds: saved.seconds !== false };
+            }
+            catch {
+                return { layout: 'full', seconds: true };
+            }
+        }
         function ClockPanel(ctx) {
             const [now, setNow] = React.useState(() => new Date());
+            const [options, setOptions] = React.useState(readOptions);
+            const [feedback, setFeedback] = React.useState(null);
+            React.useEffect(() => {
+                if (!feedback)
+                    return;
+                const timer = window.setTimeout(() => setFeedback(null), 2000);
+                return () => window.clearTimeout(timer);
+            }, [feedback]);
+            const [temporary, setTemporary] = React.useState(false);
+            const dialog = React.useRef(null);
+            const update = (next) => {
+                setOptions(next);
+                try {
+                    localStorage.setItem(storageKey, JSON.stringify(next));
+                    setTemporary(false);
+                }
+                catch {
+                    setTemporary(true);
+                }
+            };
             const [, setLocaleTick] = React.useState(0);
             React.useEffect(() => {
-                const stopTimer = ctx.timer.interval(() => setNow(new Date()), 1000);
+                const timer = window.setInterval(() => setNow(new Date()), 1000);
                 const unsubscribe = subscribeLocale(ctx, () => setLocaleTick((n) => n + 1));
                 return () => {
                     unsubscribe();
-                    stopTimer();
+                    window.clearInterval(timer);
                 };
             }, []);
             const tag = localeTag(ctx);
-            const time = pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+            const h = React.createElement;
+            const t = (key) => translate(ctx, tag, key);
+            const clock = (hh, mm) => pad2(hh) + ':' + pad2(mm) +
+                (options.seconds ? ':' + pad2(now.getSeconds()) : '');
+            const time = clock(now.getHours(), now.getMinutes());
             const zone = timeZoneName();
             const detail = formatStamp(now) + (zone ? ' · ' + zone : '');
-            return React.createElement('time', {
-                className: 'dsh-composer-clock-strip',
-                dateTime: now.toISOString(),
-                'aria-label': translate(ctx, tag, 'title') + ' ' + detail,
-                title: detail,
-            }, React.createElement('span', { className: 'dsh-composer-clock-dot', 'aria-hidden': true }), React.createElement('span', { className: 'dsh-composer-clock-time' }, time), React.createElement('span', { 'aria-hidden': true }, '·'), React.createElement('span', { className: 'dsh-composer-clock-date' }, formatDate(now, tag, zone)), zone ? React.createElement('span', { className: 'dsh-composer-clock-zone' }, zone) : null);
+            const copy = async () => {
+                try {
+                    await navigator.clipboard.writeText(formatStamp(new Date()));
+                    setFeedback({ label: 'copied' });
+                }
+                catch {
+                    setFeedback({ label: 'failed' });
+                }
+            };
+            return h(React.Fragment, null, h('button', {
+                type: 'button', className: 'dsh-composer-clock-strip', title: detail,
+                'aria-label': t('title') + ' ' + detail, 'aria-haspopup': 'dialog',
+                onClick: () => { setFeedback(null); dialog.current?.showModal(); },
+            }, h('svg', { width: 15, height: 15, viewBox: '0 0 24 24', strokeWidth: 1.8, stroke: 'currentColor',
+                strokeLinecap: 'round', fill: 'none', 'aria-hidden': true }, h('circle', { cx: 12, cy: 12, r: 9 }), h('path', { d: 'M12 6v6l4 2' })), h('time', { className: 'dsh-composer-clock-time', dateTime: now.toISOString() }, time), options.layout === 'full' && h('span', { className: 'dsh-composer-clock-date' }, formatDate(now, tag, zone)), options.layout === 'dual' && h('span', null, '· UTC ' + clock(now.getUTCHours(), now.getUTCMinutes()))), h('dialog', { className: 'dsh-clock-options', ref: dialog, 'aria-label': t('settings'),
+                onKeyDown: (e) => e.stopPropagation() }, h('header', null, h('strong', null, t('settings')), h('button', { type: 'button', 'aria-label': t('close'), onClick: () => dialog.current?.close() }, '×')), h('p', null, detail), h('label', null, t('layout'), h('select', {
+                value: options.layout,
+                onChange: (e) => update({ ...options, layout: e.target.value }),
+            }, ...layouts.map(layout => h('option', { key: layout, value: layout }, t(layout))))), h('label', null, t('seconds'), h('input', {
+                type: 'checkbox', checked: options.seconds,
+                onChange: () => update({ ...options, seconds: !options.seconds }),
+            })), temporary && h('p', { role: 'status' }, t('transient')), h('button', { type: 'button', className: 'clock-copy', onClick: copy }, t(feedback?.label || 'copy'))));
         }
         return {
-            inject: ['slots', 'locale', 'timer'],
+            inject: ['slots', 'locale'],
             apply(ctx) {
                 const cleanups = [];
                 const own = (dispose) => {
